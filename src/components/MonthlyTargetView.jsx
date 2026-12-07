@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import api from '../services/api';
+import AppLogo from './AppLogo';
+import CustomerDropReportView from './CustomerDropReportView';
 import {
   Target,
   Download,
@@ -23,7 +25,8 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   Minus,
-  Sparkles
+  Sparkles,
+  MapPin
 } from 'lucide-react';
 
 // In-memory cache store so target report data persists across tab switches & month changes
@@ -39,6 +42,9 @@ const getCurrentCalendarMonth = () => {
 };
 
 export default function MonthlyTargetView({ refreshTrigger }) {
+  // Top-level page tab: 'target_report' (Monthly Target Report) | 'drop_report' (Customer & Revenue Drop Report)
+  const [primaryTab, setPrimaryTab] = useState('target_report');
+
   const [selectedMonth, setSelectedMonth] = useState(getCurrentCalendarMonth);
   const [availableMonths, setAvailableMonths] = useState([]);
   const [activeDataMonths, setActiveDataMonths] = useState([]);
@@ -211,7 +217,26 @@ export default function MonthlyTargetView({ refreshTrigger }) {
 
   const rawAnalogList = useMemo(() => reportResult?.stats?.analog_stats || [], [reportResult]);
   const rawDigitalList = useMemo(() => reportResult?.stats?.digital_stats || [], [reportResult]);
-  const hasData = reportResult?.has_data !== false && (rawAnalogList.length > 0 || rawDigitalList.length > 0);
+  const rawAreaList = useMemo(() => reportResult?.stats?.area_stats || [], [reportResult]);
+  const rawAnalogAreaList = useMemo(() => reportResult?.stats?.analog_area_stats || [], [reportResult]);
+  const rawDigitalAreaList = useMemo(() => reportResult?.stats?.digital_area_stats || [], [reportResult]);
+
+  const filteredAreaList = useMemo(() => {
+    let sourceList = rawAreaList;
+    if (selectedType === 'Analog') {
+      sourceList = rawAnalogAreaList.length > 0 ? rawAnalogAreaList : rawAreaList;
+    } else if (selectedType === 'Digital') {
+      sourceList = rawDigitalAreaList.length > 0 ? rawDigitalAreaList : rawAreaList;
+    }
+    if (!searchQuery.trim()) return sourceList;
+    const q = searchQuery.toLowerCase().trim();
+    return sourceList.filter(item =>
+      (item.area_name && item.area_name.toLowerCase().includes(q)) ||
+      (item.collector_name && item.collector_name.toLowerCase().includes(q))
+    );
+  }, [rawAreaList, rawAnalogAreaList, rawDigitalAreaList, selectedType, searchQuery]);
+
+  const hasData = reportResult?.has_data !== false && (rawAnalogList.length > 0 || rawDigitalList.length > 0 || rawAreaList.length > 0);
 
   // Unique sorted collectors list
   const uniqueCollectors = useMemo(() => {
@@ -364,50 +389,71 @@ export default function MonthlyTargetView({ refreshTrigger }) {
     if (viewMode === 'collector_wise') {
       return calcSectionTotal(filteredCollectorWiseList, 'count_of_id');
     }
+    if (viewMode === 'area_wise') {
+      return calcSectionTotal(filteredAreaList, 'count_of_id');
+    }
     return analogTotalCount + digitalTotalCount;
-  }, [viewMode, filteredCollectorWiseList, analogTotalCount, digitalTotalCount]);
+  }, [viewMode, filteredCollectorWiseList, filteredAreaList, analogTotalCount, digitalTotalCount]);
 
   const grandRent = useMemo(() => {
     if (viewMode === 'collector_wise') {
       return calcSectionTotal(filteredCollectorWiseList, 'sum_of_rent');
     }
+    if (viewMode === 'area_wise') {
+      return calcSectionTotal(filteredAreaList, 'sum_of_rent');
+    }
     return analogTotalRent + digitalTotalRent;
-  }, [viewMode, filteredCollectorWiseList, analogTotalRent, digitalTotalRent]);
+  }, [viewMode, filteredCollectorWiseList, filteredAreaList, analogTotalRent, digitalTotalRent]);
 
   const grandDue = useMemo(() => {
     if (viewMode === 'collector_wise') {
       return calcSectionTotal(filteredCollectorWiseList, 'sum_of_due');
     }
+    if (viewMode === 'area_wise') {
+      return calcSectionTotal(filteredAreaList, 'sum_of_due');
+    }
     return analogTotalDue + digitalTotalDue;
-  }, [viewMode, filteredCollectorWiseList, analogTotalDue, digitalTotalDue]);
+  }, [viewMode, filteredCollectorWiseList, filteredAreaList, analogTotalDue, digitalTotalDue]);
 
   const grandAdv = useMemo(() => {
     if (viewMode === 'collector_wise') {
       return calcSectionTotal(filteredCollectorWiseList, 'sum_of_advnc');
     }
+    if (viewMode === 'area_wise') {
+      return calcSectionTotal(filteredAreaList, 'sum_of_advnc');
+    }
     return analogTotalAdv + digitalTotalAdv;
-  }, [viewMode, filteredCollectorWiseList, analogTotalAdv, digitalTotalAdv]);
+  }, [viewMode, filteredCollectorWiseList, filteredAreaList, analogTotalAdv, digitalTotalAdv]);
 
   const grandActual = useMemo(() => {
     if (viewMode === 'collector_wise') {
       return calcSectionTotal(filteredCollectorWiseList, 'sum_of_actual_bill');
     }
+    if (viewMode === 'area_wise') {
+      return calcSectionTotal(filteredAreaList, 'sum_of_actual_bill');
+    }
     return analogTotalActual + digitalTotalActual;
-  }, [viewMode, filteredCollectorWiseList, analogTotalActual, digitalTotalActual]);
+  }, [viewMode, filteredCollectorWiseList, filteredAreaList, analogTotalActual, digitalTotalActual]);
 
   const grandFifty = useMemo(() => {
     if (viewMode === 'collector_wise') {
       return calcSectionTotal(filteredCollectorWiseList, 'sum_of_50');
     }
+    if (viewMode === 'area_wise') {
+      return calcSectionTotal(filteredAreaList, 'sum_of_50');
+    }
     return analogTotalFifty + digitalTotalFifty;
-  }, [viewMode, filteredCollectorWiseList, analogTotalFifty, digitalTotalFifty]);
+  }, [viewMode, filteredCollectorWiseList, filteredAreaList, analogTotalFifty, digitalTotalFifty]);
 
   const grandTarget = useMemo(() => {
     if (viewMode === 'collector_wise') {
       return calcSectionTotal(filteredCollectorWiseList, 'sum_of_target');
     }
+    if (viewMode === 'area_wise') {
+      return calcSectionTotal(filteredAreaList, 'sum_of_target');
+    }
     return analogTotalTarget + digitalTotalTarget;
-  }, [viewMode, filteredCollectorWiseList, analogTotalTarget, digitalTotalTarget]);
+  }, [viewMode, filteredCollectorWiseList, filteredAreaList, analogTotalTarget, digitalTotalTarget]);
 
   // Previous / Comparison Month Target & Growth Calculations
   const prevAnalogList = useMemo(() => prevMonthReport?.stats?.analog_stats || [], [prevMonthReport]);
@@ -457,6 +503,7 @@ export default function MonthlyTargetView({ refreshTrigger }) {
     collector_wise: 'Collector Wise',
     collector_type: 'Collector & Type Wise',
     type_wise: 'Just Type Wise',
+    area_wise: 'Area Wise Target',
   };
 
   // Export current filtered view directly to Excel (.xlsx)
@@ -521,6 +568,12 @@ export default function MonthlyTargetView({ refreshTrigger }) {
           if (selectedType === 'ALL' || selectedType === 'Digital') {
             rows.push(['Digital', digitalTotalTarget]);
           }
+          rows.push(['Grand Total', grandTarget]);
+        } else if (viewMode === 'area_wise') {
+          rows.push(['Area Name', 'Target']);
+          filteredAreaList.forEach((item) => {
+            rows.push([item.area_name || 'Unassigned Area', item.sum_of_target]);
+          });
           rows.push(['Grand Total', grandTarget]);
         }
       } else {
@@ -666,6 +719,20 @@ export default function MonthlyTargetView({ refreshTrigger }) {
               digitalTotalTarget,
             ]);
           }
+        } else if (viewMode === 'area_wise') {
+          rows.push(['Area Name', 'Customer', 'Rent', 'Due', 'Advnc', 'Actual Bill', '50%', 'Target']);
+          filteredAreaList.forEach((item) => {
+            rows.push([
+              item.area_name || 'Unassigned Area',
+              item.count_of_id,
+              item.sum_of_rent,
+              item.sum_of_due,
+              item.sum_of_advnc,
+              item.sum_of_actual_bill,
+              item.sum_of_50,
+              item.sum_of_target,
+            ]);
+          });
         }
 
         // Append Grand Total Row
@@ -764,7 +831,45 @@ export default function MonthlyTargetView({ refreshTrigger }) {
         }
       `}</style>
 
-      {/* Top Page Banner & Month Selector Bar */}
+      {/* Target Page Top Primary Tab Switcher */}
+      <div className="glass-card p-1.5 rounded-2xl border border-slate-800 flex items-center gap-2 no-print shadow-xl">
+        <button
+          onClick={() => setPrimaryTab('target_report')}
+          className={`flex-1 sm:flex-none px-5 py-3 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center space-x-2.5 cursor-pointer ${
+            primaryTab === 'target_report'
+              ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg shadow-amber-500/25'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <Target className="w-4 h-4" />
+          <span>Monthly Target Report (মাসিক টার্গেট রিপোর্ট)</span>
+        </button>
+
+        <button
+          onClick={() => setPrimaryTab('drop_report')}
+          className={`flex-1 sm:flex-none px-5 py-3 rounded-xl font-bold text-xs sm:text-sm transition flex items-center justify-center space-x-2.5 cursor-pointer relative ${
+            primaryTab === 'drop_report'
+              ? 'bg-gradient-to-r from-rose-500 to-rose-600 text-white shadow-lg shadow-rose-500/25'
+              : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+          }`}
+        >
+          <TrendingDown className="w-4 h-4" />
+          <span>Customer & Amount Drop Report (কাস্টমার ও টাকা কমার রিপোর্ট)</span>
+          <span
+            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+              primaryTab === 'drop_report'
+                ? 'bg-white text-rose-600'
+                : 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+            }`}
+          >
+            Collector & Area
+          </span>
+        </button>
+      </div>
+
+      {primaryTab === 'target_report' && (
+        <>
+          {/* Top Page Banner & Month Selector Bar */}
       <div className="glass-card p-6 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4 no-print">
         <div className="flex items-center space-x-3">
           <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20 shadow-lg">
@@ -881,6 +986,20 @@ export default function MonthlyTargetView({ refreshTrigger }) {
             >
               <span>Just Type Wise</span>
               {viewMode === 'type_wise' && <Check className="w-3.5 h-3.5 ml-0.5" />}
+            </button>
+
+            <button
+              onClick={() => setViewMode('area_wise')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer ${
+                viewMode === 'area_wise'
+                  ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+              title="Target breakdown by Area Name"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Area Wise</span>
+              {viewMode === 'area_wise' && <Check className="w-3.5 h-3.5 ml-0.5" />}
             </button>
           </div>
 
@@ -1417,8 +1536,9 @@ export default function MonthlyTargetView({ refreshTrigger }) {
             </div>
           </div>
 
-          {/* Company Title & Selected Month Banner */}
-          <div className="text-center space-y-1 py-2 border-b border-slate-800/60">
+          {/* Company Title, Logo & Selected Month Banner */}
+          <div className="flex flex-col items-center justify-center text-center space-y-1 py-2 border-b border-slate-800/60">
+            <AppLogo size="lg" className="mb-1" />
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-wide">
               Chittagong Communications Ltd
             </h1>
@@ -1896,12 +2016,121 @@ export default function MonthlyTargetView({ refreshTrigger }) {
             </div>
           )}
 
+          {/* ========================================================= */}
+          {/* VIEW MODE 5: AREA WISE TARGET BREAKDOWN                   */}
+          {/* ========================================================= */}
+          {viewMode === 'area_wise' && (
+            <div className="overflow-x-auto rounded-xl border border-slate-800">
+              <table className="w-full text-left text-xs border-collapse font-mono">
+                <thead>
+                  <tr className="bg-slate-950 border-b border-slate-800 text-slate-300 font-bold text-[11px]">
+                    <th className="py-2.5 px-3 border-r border-slate-800 w-12 text-center">#</th>
+                    <th className="py-2.5 px-3 border-r border-slate-800">Area Name</th>
+                    {!isTargetOnly && (
+                      <>
+                        <th className="py-2.5 px-3 border-r border-slate-800 text-right">Customer</th>
+                        <th className="py-2.5 px-3 border-r border-slate-800 text-right">Rent</th>
+                        <th className="py-2.5 px-3 border-r border-slate-800 text-right">Due</th>
+                        <th className="py-2.5 px-3 border-r border-slate-800 text-right">Advnc</th>
+                        <th className="py-2.5 px-3 border-r border-slate-800 text-right">Actual Bill</th>
+                        <th className="py-2.5 px-3 border-r border-slate-800 text-right">50%</th>
+                      </>
+                    )}
+                    <th className="py-2.5 px-3 text-right">Target</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/50 text-[11px] text-slate-200">
+                  {filteredAreaList.length === 0 ? (
+                    <tr>
+                      <td colSpan={isTargetOnly ? 3 : 9} className="py-8 text-center text-slate-400">
+                        No area records found matching your filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredAreaList.map((item, idx) => (
+                      <tr key={`area-row-${idx}`} className="hover:bg-slate-800/40 transition">
+                        <td className="py-2 px-3 border-r border-slate-800 text-center text-slate-500 font-mono">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2 px-3 border-r border-slate-800 font-semibold text-white">
+                          <div className="flex items-center space-x-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-amber-400/80 shrink-0" />
+                            <span>{item.area_name || 'Unassigned / Unmapped Area'}</span>
+                          </div>
+                        </td>
+                        {!isTargetOnly && (
+                          <>
+                            <td className="py-2 px-3 border-r border-slate-800 text-right">{fmtNum(item.count_of_id)}</td>
+                            <td className="py-2 px-3 border-r border-slate-800 text-right">{fmtNum(item.sum_of_rent)}</td>
+                            <td className="py-2 px-3 border-r border-slate-800 text-right">{fmtNum(item.sum_of_due)}</td>
+                            <td className="py-2 px-3 border-r border-slate-800 text-right">{fmtNum(item.sum_of_advnc)}</td>
+                            <td className="py-2 px-3 border-r border-slate-800 text-right">{fmtNum(item.sum_of_actual_bill)}</td>
+                            <td className="py-2 px-3 border-r border-slate-800 text-right">{fmtNum(item.sum_of_50)}</td>
+                          </>
+                        )}
+                        <td className="py-2 px-3 text-right font-bold text-amber-300">{fmtNum(item.sum_of_target)}</td>
+                      </tr>
+                    ))
+                  )}
+
+                  {/* Grand Total Row */}
+                  <tr className="bg-slate-950 font-extrabold border-t-2 border-b-4 border-slate-600 text-white text-xs">
+                    <td className="py-3 px-3 border-r border-slate-800 text-center">Σ</td>
+                    <td className="py-3 px-3 border-r border-slate-800">
+                      Total Area Target ({filteredAreaList.length} Areas)
+                    </td>
+                    {!isTargetOnly && (
+                      <>
+                        <td className="py-3 px-3 border-r border-slate-800 text-right">{fmtNum(grandCount)}</td>
+                        <td className="py-3 px-3 border-r border-slate-800 text-right">{fmtNum(grandRent)}</td>
+                        <td className="py-3 px-3 border-r border-slate-800 text-right">{fmtNum(grandDue)}</td>
+                        <td className="py-3 px-3 border-r border-slate-800 text-right">{fmtNum(grandAdv)}</td>
+                        <td className="py-3 px-3 border-r border-slate-800 text-right">{fmtNum(grandActual)}</td>
+                        <td className="py-3 px-3 border-r border-slate-800 text-right">{fmtNum(grandFifty)}</td>
+                      </>
+                    )}
+                    <td className="py-3 px-3 text-right text-amber-400 text-sm font-black">{fmtNum(grandTarget)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+
           {/* Footer Signature Block */}
           <div className="pt-8 text-center space-y-1 text-xs text-slate-400">
             <p className="tracking-widest font-mono">_________________________</p>
             <p className="font-semibold text-slate-300">Prepared By</p>
           </div>
 
+        </div>
+      )}
+        </>
+      )}
+
+      {/* Primary Tab: Customer & Revenue Drop Report */}
+      {primaryTab === 'drop_report' && (
+        <div className="space-y-6 animate-fade-in">
+          {/* Header Banner for Customer & Revenue Drop Report */}
+          <div className="glass-card p-6 rounded-2xl border border-rose-900/40 bg-gradient-to-br from-rose-950/20 via-slate-900 to-slate-950 flex flex-col md:flex-row md:items-center justify-between gap-4 no-print shadow-xl">
+            <div className="flex items-center space-x-3">
+              <div className="p-3 rounded-2xl bg-rose-500/10 text-rose-400 border border-rose-500/20 shadow-lg">
+                <TrendingDown className="w-7 h-7" />
+              </div>
+              <div>
+                <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                  Customer & Revenue Drop Report
+                </h1>
+                <p className="text-xs text-rose-300/80 mt-1">
+                  কালেক্টর ও এরিয়া ভিত্তিক কাস্টমার ও টাকা কমার বিস্তারিত অডিট রিপোর্ট, কুইক ফিল্টার এবং সংযোগ বিচ্ছিন্ন তালিকা।
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <CustomerDropReportView
+            refreshTrigger={refreshTrigger}
+            defaultMonth={selectedMonth}
+          />
         </div>
       )}
 

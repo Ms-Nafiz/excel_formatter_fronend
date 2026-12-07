@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
+import AppLogo from './AppLogo';
 import { Menu, LogOut, FileSpreadsheet, MapPin, Users, Zap, Target, PieChart, GitCompare, History, Receipt, Award, User } from 'lucide-react';
 
 export default function Header({ activeTab, onOpenMobileMenu, onNavigateToProfile }) {
@@ -104,6 +105,10 @@ export default function Header({ activeTab, onOpenMobileMenu, onNavigateToProfil
           >
             <Menu className="w-5 h-5" />
           </button>
+
+          <div className="lg:hidden shrink-0">
+            <AppLogo size="sm" />
+          </div>
 
           <div className="flex items-center space-x-3">
             <div className={`p-2 rounded-xl bg-slate-900 border border-slate-800 hidden sm:block ${currentTab.color}`}>

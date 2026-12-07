@@ -23,7 +23,11 @@ import {
   EyeOff,
   UserPlus,
   Trash2,
-  X
+  X,
+  Globe,
+  Database,
+  Plug,
+  RotateCcw
 } from 'lucide-react';
 
 export default function ProfileView() {
@@ -63,12 +67,275 @@ export default function ProfileView() {
   const [createUserError, setCreateUserError] = useState(null);
   const [deletingUserId, setDeletingUserId] = useState(null);
 
+  // EasyEBilling Integration Credentials State
+  const [ebUrl, setEbUrl] = useState('https://catv.easyebilling.com');
+  const [ebEmail, setEbEmail] = useState('');
+  const [ebPassword, setEbPassword] = useState('');
+  const [ebShowPassword, setEbShowPassword] = useState(false);
+  const [ebHasPassword, setEbHasPassword] = useState(false);
+  const [ebIsConfigured, setEbIsConfigured] = useState(false);
+  const [ebUseAsDefault, setEbUseAsDefault] = useState(false);
+  const [ebEffective, setEbEffective] = useState({ url: '', email: '', source: 'env' });
+  const [ebLoading, setEbLoading] = useState(true);
+  const [ebSaving, setEbSaving] = useState(false);
+  const [ebTesting, setEbTesting] = useState(false);
+  const [ebClearing, setEbClearing] = useState(false);
+  const [ebStatus, setEbStatus] = useState(null); // null | 'connected' | 'verification_required' | 'error'
+  const [ebNotice, setEbNotice] = useState(null);
+  const [ebVerification, setEbVerification] = useState(null);
+  const [ebOtpCode, setEbOtpCode] = useState('');
+  const [ebTrustDevice, setEbTrustDevice] = useState(true);
+  const [ebSendingOtp, setEbSendingOtp] = useState(false);
+  const [ebVerifyingOtp, setEbVerifyingOtp] = useState(false);
+
   useEffect(() => {
     if (user) {
       setName(user.name || '');
       setEmail(user.email || '');
     }
   }, [user]);
+
+  const applyEasyebillingConfig = (config) => {
+    if (!config) return;
+    const p = config.profile || {};
+    const eff = config.effective || {};
+    setEbUrl(p.url || eff.url || 'https://catv.easyebilling.com');
+    setEbEmail(p.email || eff.email || '');
+    setEbHasPassword(Boolean(p.has_password));
+    setEbIsConfigured(Boolean(p.is_configured));
+    setEbUseAsDefault(Boolean(p.is_default));
+    setEbEffective({
+      url: eff.url || '',
+      email: eff.email || '',
+      source: eff.source || 'env',
+    });
+  };
+
+  const fetchEasyebillingSettings = async () => {
+    setEbLoading(true);
+    try {
+      const res = await api.get('/auth/easyebilling');
+      if (res.data?.config) {
+        applyEasyebillingConfig(res.data.config);
+      }
+    } catch (err) {
+      console.error('Failed to fetch EasyEBilling profile settings:', err);
+    } finally {
+      setEbLoading(false);
+    }
+  };
+
+  const checkEasyebillingLiveStatus = async () => {
+    try {
+      const res = await api.get('/billing/status');
+      if (res.data?.success) {
+        setEbStatus('connected');
+        setEbVerification(null);
+      } else {
+        setEbStatus('error');
+      }
+    } catch (err) {
+      if (err.response?.data?.verification_required) {
+        setEbStatus('verification_required');
+        setEbVerification(err.response.data.verification || { step: 'choose_channel', channels: [] });
+        setEbNotice({
+          type: 'warning',
+          text: err.response.data.message || 'EasyEBilling requires OTP verification for this device.',
+        });
+      } else {
+        setEbStatus('error');
+      }
+    }
+  };
+
+  useEffect(() => {
+    fetchEasyebillingSettings();
+    checkEasyebillingLiveStatus();
+  }, []);
+
+  const handleTestEasyebilling = async () => {
+    setEbTesting(true);
+    setEbNotice(null);
+    try {
+      const res = await api.post('/auth/easyebilling/test', {
+        url: ebUrl.trim(),
+        email: ebEmail.trim(),
+        password: ebPassword || undefined,
+      });
+      setEbStatus('connected');
+      setEbVerification(null);
+      setEbNotice({
+        type: 'success',
+        text: res.data?.message || 'EasyEBilling login verified successfully!',
+      });
+    } catch (err) {
+      if (err.response?.data?.verification_required) {
+        setEbStatus('verification_required');
+        setEbVerification(err.response.data.verification || { step: 'choose_channel', channels: [] });
+        setEbNotice({
+          type: 'warning',
+          text: err.response.data.message || 'EasyEBilling requires OTP device verification.',
+        });
+      } else {
+        setEbStatus('error');
+        setEbVerification(null);
+        const msg =
+          err.response?.data?.message ||
+          (err.response?.data?.errors ? Object.values(err.response.data.errors).flat().join(', ') : null) ||
+          'EasyEBilling login test failed.';
+        setEbNotice({ type: 'error', text: msg });
+      }
+    } finally {
+      setEbTesting(false);
+    }
+  };
+
+  const handleSaveEasyebilling = async (e) => {
+    e.preventDefault();
+    setEbSaving(true);
+    setEbNotice(null);
+    try {
+      const payload = {
+        url: ebUrl.trim(),
+        email: ebEmail.trim(),
+      };
+      if (ebPassword) {
+        payload.password = ebPassword;
+      }
+      if (isAdmin) {
+        payload.use_as_default = ebUseAsDefault;
+      }
+
+      const res = await api.put('/auth/easyebilling', payload);
+      if (res.data?.config) {
+        applyEasyebillingConfig(res.data.config);
+      }
+      setEbPassword('');
+
+      if (res.data?.verified) {
+        setEbStatus('connected');
+        setEbVerification(null);
+        setEbNotice({
+          type: 'success',
+          text: res.data?.message || 'EasyEBilling credentials saved and verified!',
+        });
+      } else if (res.data?.verification_required) {
+        setEbStatus('verification_required');
+        setEbVerification(res.data.verification || { step: 'choose_channel', channels: [] });
+        setEbNotice({
+          type: 'warning',
+          text: res.data?.message || 'Credentials saved! Please complete OTP verification below.',
+        });
+      } else {
+        setEbStatus('error');
+        setEbVerification(null);
+        setEbNotice({
+          type: 'warning',
+          text: res.data?.message || 'Credentials saved, but EasyEBilling login failed.',
+        });
+      }
+    } catch (err) {
+      const msg =
+        err.response?.data?.message ||
+        (err.response?.data?.errors ? Object.values(err.response.data.errors).flat().join(', ') : null) ||
+        'Failed to save EasyEBilling credentials.';
+      setEbNotice({ type: 'error', text: msg });
+    } finally {
+      setEbSaving(false);
+    }
+  };
+
+  const handleSendEasyebillingOtp = async (channel = 'sms') => {
+    setEbSendingOtp(true);
+    setEbNotice(null);
+    try {
+      const res = await api.post('/auth/easyebilling/send-otp', { channel });
+      if (res.data?.verified) {
+        setEbStatus('connected');
+        setEbVerification(null);
+        setEbOtpCode('');
+        setEbNotice({ type: 'success', text: res.data.message || 'Device verified & connected!' });
+      } else {
+        setEbStatus('verification_required');
+        setEbVerification(res.data?.verification || { step: 'enter_code', channels: [] });
+        setEbNotice({
+          type: res.data?.success ? 'success' : 'error',
+          text: res.data?.message || 'OTP code sent. Please enter the code below.',
+        });
+      }
+    } catch (err) {
+      setEbNotice({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to send OTP code.',
+      });
+    } finally {
+      setEbSendingOtp(false);
+    }
+  };
+
+  const handleVerifyEasyebillingOtp = async (e) => {
+    e.preventDefault();
+    if (!ebOtpCode.trim()) return;
+    setEbVerifyingOtp(true);
+    setEbNotice(null);
+    try {
+      const res = await api.post('/auth/easyebilling/verify-otp', {
+        code: ebOtpCode.trim(),
+        trust_device: ebTrustDevice,
+      });
+      if (res.data?.verified) {
+        setEbStatus('connected');
+        setEbVerification(null);
+        setEbOtpCode('');
+        setEbNotice({
+          type: 'success',
+          text: res.data?.message || 'Device verified & EasyEBilling connected permanently!',
+        });
+      } else {
+        if (res.data?.verification) {
+          setEbVerification(res.data.verification);
+        }
+        setEbNotice({
+          type: 'error',
+          text: res.data?.message || 'Invalid OTP code. Please try again.',
+        });
+      }
+    } catch (err) {
+      setEbNotice({
+        type: 'error',
+        text: err.response?.data?.message || 'OTP verification failed.',
+      });
+    } finally {
+      setEbVerifyingOtp(false);
+    }
+  };
+
+  const handleResetEasyebilling = async () => {
+    if (!window.confirm('Remove your personal EasyEBilling credentials and fall back to workspace default / .env?')) {
+      return;
+    }
+    setEbClearing(true);
+    setEbNotice(null);
+    try {
+      const res = await api.delete('/auth/easyebilling');
+      if (res.data?.config) {
+        applyEasyebillingConfig(res.data.config);
+      }
+      setEbPassword('');
+      setEbNotice({
+        type: 'success',
+        text: res.data?.message || 'Personal EasyEBilling credentials removed.',
+      });
+      checkEasyebillingLiveStatus();
+    } catch (err) {
+      setEbNotice({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to clear EasyEBilling credentials.',
+      });
+    } finally {
+      setEbClearing(false);
+    }
+  };
 
   // Fetch all users for Admin
   const fetchAllUsers = async () => {
@@ -299,6 +566,27 @@ export default function ProfileView() {
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 <span>Token Active & Verified</span>
               </div>
+              <div className={`flex items-center space-x-1.5 px-3 py-1 rounded-full border font-semibold ${
+                ebStatus === 'connected'
+                  ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                  : ebStatus === 'verification_required'
+                  ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+                  : ebStatus === 'error'
+                  ? 'bg-rose-500/10 border-rose-500/20 text-rose-400'
+                  : 'bg-slate-800 border-slate-700 text-slate-400'
+              }`}>
+                <Database className="w-3.5 h-3.5" />
+                <span>
+                  EasyEBilling:{' '}
+                  {ebStatus === 'connected'
+                    ? 'Connected'
+                    : ebStatus === 'verification_required'
+                    ? 'OTP Verification Needed'
+                    : ebStatus === 'error'
+                    ? 'Login Attention Needed'
+                    : 'Checking...'}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -484,6 +772,301 @@ export default function ProfileView() {
           </div>
         </div>
 
+      </div>
+
+      {/* 2B. Permanent EasyEBilling Integration Account Settings */}
+      <div className="glass-card rounded-3xl p-6 sm:p-7 border border-slate-800 space-y-5 bg-gradient-to-br from-slate-900/90 via-slate-900/70 to-emerald-950/10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center space-x-3">
+            <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <Database className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center space-x-2">
+                <span>EasyEBilling Account Integration</span>
+                <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-full border ${
+                  ebIsConfigured
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                }`}>
+                  {ebIsConfigured
+                    ? 'Saved in Profile'
+                    : ebEffective.source === 'system_default'
+                    ? 'Using Workspace Default'
+                    : 'Using .env Fallback'}
+                </span>
+              </h3>
+              <p className="text-xs text-slate-400">
+                Save your EasyEBilling login credentials securely in your profile so updates never break your sync
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-2 self-start sm:self-auto">
+            <span className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${
+              ebStatus === 'connected'
+                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                : ebStatus === 'verification_required'
+                ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                : ebStatus === 'error'
+                ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                : 'bg-slate-800 text-slate-400 border-slate-700'
+            }`}>
+              <span className={`w-2 h-2 rounded-full ${
+                ebStatus === 'connected'
+                  ? 'bg-emerald-400 animate-pulse'
+                  : ebStatus === 'verification_required'
+                  ? 'bg-amber-400 animate-pulse'
+                  : ebStatus === 'error'
+                  ? 'bg-rose-400'
+                  : 'bg-slate-500'
+              }`} />
+              <span>
+                {ebStatus === 'connected'
+                  ? 'Live Login Verified'
+                  : ebStatus === 'verification_required'
+                  ? 'OTP Verification Required'
+                  : ebStatus === 'error'
+                  ? 'Disconnected / Invalid Login'
+                  : 'Checking Status'}
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {ebNotice && (
+          <div className={`p-3.5 rounded-xl border text-xs flex items-start space-x-2.5 ${
+            ebNotice.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+              : ebNotice.type === 'warning'
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+              : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+          }`}>
+            {ebNotice.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+            )}
+            <span>{ebNotice.text}</span>
+          </div>
+        )}
+
+        {ebLoading ? (
+          <div className="py-6 text-center text-xs text-slate-400">
+            <RefreshCw className="w-4 h-4 animate-spin mx-auto mb-2 text-emerald-400" />
+            Loading EasyEBilling integration settings...
+          </div>
+        ) : (
+          <form onSubmit={handleSaveEasyebilling} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">EasyEBilling Portal URL</label>
+                <div className="relative">
+                  <Globe className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="url"
+                    value={ebUrl}
+                    onChange={(e) => setEbUrl(e.target.value)}
+                    required
+                    placeholder="https://catv.easyebilling.com"
+                    className="w-full bg-slate-900 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">EasyEBilling Login Email</label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={ebEmail}
+                    onChange={(e) => setEbEmail(e.target.value)}
+                    required
+                    placeholder="your-easyebilling@gmail.com"
+                    className="w-full bg-slate-900 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  EasyEBilling Password
+                  {ebHasPassword && (
+                    <span className="ml-1.5 text-[10px] text-emerald-400 font-normal">(Encrypted & Saved)</span>
+                  )}
+                </label>
+                <div className="relative">
+                  <Key className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={ebShowPassword ? 'text' : 'password'}
+                    value={ebPassword}
+                    onChange={(e) => setEbPassword(e.target.value)}
+                    required={!ebHasPassword}
+                    placeholder={ebHasPassword ? '•••••••• (leave blank to keep current)' : 'Enter EasyEBilling password'}
+                    className="w-full bg-slate-900 border border-slate-700/80 rounded-xl pl-10 pr-10 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setEbShowPassword(!ebShowPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 cursor-pointer"
+                  >
+                    {ebShowPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {isAdmin && (
+              <label className="flex items-center space-x-2.5 text-xs text-slate-300 bg-slate-900/60 border border-slate-800 rounded-xl px-3.5 py-2.5 cursor-pointer hover:border-slate-700 transition">
+                <input
+                  type="checkbox"
+                  checked={ebUseAsDefault}
+                  onChange={(e) => setEbUseAsDefault(e.target.checked)}
+                  className="rounded border-slate-600 bg-slate-800 text-emerald-500 focus:ring-emerald-500"
+                />
+                <span>
+                  Set as <strong className="text-white">Workspace Default</strong> for team members who haven&apos;t saved personal EasyEBilling credentials
+                </span>
+              </label>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="text-[11px] text-slate-400">
+                Active Account: <span className="text-slate-200 font-semibold">{ebEffective.email || 'Not configured'}</span>
+                <span className="mx-1.5 text-slate-600">•</span>
+                <span>Source: <strong className="text-emerald-400 uppercase">{ebEffective.source}</strong></span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {ebIsConfigured && (
+                  <button
+                    type="button"
+                    onClick={handleResetEasyebilling}
+                    disabled={ebClearing || ebSaving || ebTesting}
+                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/15 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/30 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{ebClearing ? 'Clearing...' : 'Reset Override'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleTestEasyebilling}
+                  disabled={ebTesting || ebSaving || !ebEmail}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
+                >
+                  <Plug className={`w-3.5 h-3.5 ${ebTesting ? 'animate-pulse text-amber-400' : 'text-emerald-400'}`} />
+                  <span>{ebTesting ? 'Testing Login...' : 'Test Connection'}</span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={ebSaving || ebTesting || !ebEmail}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold flex items-center space-x-1.5 shadow-lg shadow-emerald-500/20 transition cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{ebSaving ? 'Saving & Verifying...' : 'Save & Verify Credentials'}</span>
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {/* EasyEBilling Device Verification (OTP) Panel */}
+        {ebVerification && (
+          <div className="p-4 sm:p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start space-x-3">
+                <div className="p-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30 mt-0.5">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-amber-200">
+                    {ebVerification.heading || 'EasyEBilling Device Verification Required'}
+                  </h4>
+                  <p className="text-xs text-amber-100/80 mt-0.5">
+                    {ebVerification.subtitle || 'EasyEBilling detected a new device/session and requires a one-time OTP verification code.'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {ebVerification.channels && ebVerification.channels.length > 0 && (
+              <div className="flex flex-wrap gap-2.5">
+                {ebVerification.channels.map((ch, idx) => (
+                  <button
+                    key={`${ch.channel}-${idx}`}
+                    type="button"
+                    onClick={() => handleSendEasyebillingOtp(ch.channel)}
+                    disabled={ebSendingOtp || ebVerifyingOtp}
+                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center space-x-2 shadow-lg shadow-amber-500/20 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${ebSendingOtp ? 'animate-spin' : ''}`} />
+                    <span>
+                      {ebSendingOtp
+                        ? 'Sending OTP...'
+                        : `Send OTP (${ch.label}${ch.target ? `: ${ch.target}` : ''})`}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {(!ebVerification.channels || ebVerification.channels.length === 0) && ebVerification.step !== 'enter_code' && (
+              <button
+                type="button"
+                onClick={() => handleSendEasyebillingOtp('sms')}
+                disabled={ebSendingOtp || ebVerifyingOtp}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center space-x-2 transition cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${ebSendingOtp ? 'animate-spin' : ''}`} />
+                <span>{ebSendingOtp ? 'Sending OTP...' : 'Send SMS OTP Code'}</span>
+              </button>
+            )}
+
+            {ebVerification.step === 'enter_code' && (
+              <form onSubmit={handleVerifyEasyebillingOtp} className="space-y-3 pt-1 border-t border-amber-500/20">
+                <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+                  <div className="flex-1">
+                    <label className="block text-xs font-semibold text-amber-200 mb-1.5">
+                      Enter OTP Verification Code
+                    </label>
+                    <input
+                      type="text"
+                      value={ebOtpCode}
+                      onChange={(e) => setEbOtpCode(e.target.value)}
+                      required
+                      autoFocus
+                      placeholder="e.g. 123456"
+                      className="w-full bg-slate-950/90 border border-amber-500/40 rounded-xl px-4 py-2.5 text-sm font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={ebVerifyingOtp || !ebOtpCode.trim()}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold flex items-center justify-center space-x-1.5 shadow-lg shadow-emerald-500/20 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{ebVerifyingOtp ? 'Verifying...' : 'Verify OTP & Connect'}</span>
+                  </button>
+                </div>
+
+                <label className="flex items-center space-x-2 text-xs text-amber-100/90 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ebTrustDevice}
+                    onChange={(e) => setEbTrustDevice(e.target.checked)}
+                    className="rounded border-amber-500/40 bg-slate-900 text-emerald-500 focus:ring-emerald-500"
+                  />
+                  <span>Trust this device in EasyEBilling so OTP isn&apos;t requested again</span>
+                </label>
+              </form>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 3. Role Privileges & Capabilities Card */}

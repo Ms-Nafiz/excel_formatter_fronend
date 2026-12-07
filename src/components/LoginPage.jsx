@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import AppLogo from './AppLogo';
 import { Lock, Mail, ArrowRight, Sparkles, FileSpreadsheet, ShieldCheck, MapPin, Users, Database } from 'lucide-react';
 
 export default function LoginPage() {
@@ -45,9 +46,7 @@ export default function LoginPage() {
       {/* Top Header branding */}
       <header className="px-6 py-6 max-w-7xl mx-auto w-full flex items-center justify-between z-10">
         <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl gradient-bg flex items-center justify-center shadow-lg shadow-indigo-500/25">
-            <FileSpreadsheet className="w-6 h-6 text-white" />
-          </div>
+          <AppLogo size="lg" />
           <div>
             <div className="flex items-center space-x-2">
               <span className="font-extrabold text-xl text-white tracking-tight">AutoExcel</span>
@@ -56,7 +55,7 @@ export default function LoginPage() {
               </span>
             </div>
             <p className="text-xs text-slate-400 font-medium hidden sm:block">
-              Excel Formatting & Monthly Collector Target Engine
+              Chittagong Communications Ltd
             </p>
           </div>
         </div>

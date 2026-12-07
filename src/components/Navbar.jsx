@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
+import AppLogo from './AppLogo';
 import { FileSpreadsheet, LogOut, User, ShieldCheck, MapPin, Users, Target, Layers } from 'lucide-react';
 
 export default function Navbar({ onOpenAuth, activeTab, setActiveTab }) {
@@ -14,9 +15,7 @@ export default function Navbar({ onOpenAuth, activeTab, setActiveTab }) {
           
           {/* Brand & Logo */}
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl gradient-bg flex items-center justify-center shadow-lg shadow-indigo-500/20">
-              <FileSpreadsheet className="w-6 h-6 text-white" />
-            </div>
+            <AppLogo size="md" />
             <div>
               <div className="flex items-center space-x-2">
                 <span className="font-bold text-lg text-white tracking-tight">AutoExcel</span>
@@ -25,7 +24,7 @@ export default function Navbar({ onOpenAuth, activeTab, setActiveTab }) {
                 </span>
               </div>
               <p className="text-xs text-slate-400 font-medium hidden sm:block">
-                Excel Formatting & Monthly Target Engine
+                Chittagong Communications Ltd
               </p>
             </div>
           </div>

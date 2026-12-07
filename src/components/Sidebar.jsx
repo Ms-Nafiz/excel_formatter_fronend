@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
+import AppLogo from './AppLogo';
 import {
   FileSpreadsheet,
   MapPin,
@@ -218,9 +219,9 @@ export default function Sidebar({ activeTab, setActiveTab, isCollapsed, setIsCol
             className={`flex items-center ${isCollapsed ? 'justify-center cursor-pointer' : 'min-w-0'}`}
             title={isCollapsed ? 'Click to expand' : ''}
           >
-            {/* Logo Icon */}
-            <div className={`${isCollapsed ? 'w-10 h-10' : 'ml-3 w-10 h-10'} rounded-xl gradient-bg flex-shrink-0 flex items-center justify-center shadow-lg shadow-indigo-500/20 transition-all`}>
-              <FileSpreadsheet className="w-5 h-5 text-white" />
+            {/* Custom Brand Logo */}
+            <div className={isCollapsed ? '' : 'ml-2'}>
+              <AppLogo size={isCollapsed ? 'sm' : 'md'} />
             </div>
 
             {/* Brand Title & Subtitle */}
@@ -237,8 +238,8 @@ export default function Sidebar({ activeTab, setActiveTab, isCollapsed, setIsCol
                   v2.0
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400 font-medium truncate">
-                Enterprise Format Engine
+              <p className="text-[11px] text-slate-400 font-medium truncate" title="Chittagong Communications Ltd">
+                Chittagong Comms
               </p>
             </div>
           </div>

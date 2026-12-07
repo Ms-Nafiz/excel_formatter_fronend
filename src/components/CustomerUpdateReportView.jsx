@@ -32,7 +32,8 @@ import {
   CheckSquare,
   ExternalLink,
   AlertTriangle,
-  Zap
+  Zap,
+  Trash2
 } from 'lucide-react';
 
 export default function CustomerUpdateReportView({ refreshTrigger, onNavigateToEditor }) {
@@ -50,6 +51,8 @@ export default function CustomerUpdateReportView({ refreshTrigger, onNavigateToE
   const [selectedIds, setSelectedIds] = useState([]);
   const [syncingId, setSyncingId] = useState(null);
   const [bulkSyncing, setBulkSyncing] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
   const [billingStatus, setBillingStatus] = useState(null); // null | 'connected' | 'error'
   const [activeBillingCustomer, setActiveBillingCustomer] = useState(null);
@@ -175,7 +178,10 @@ export default function CustomerUpdateReportView({ refreshTrigger, onNavigateToE
       const res = await api.get('/billing/status');
       if (res.data?.success) {
         setBillingStatus('connected');
-        setSyncNotice({ type: 'success', message: 'EasyEBilling connection verified! Credentials valid & active on catv.easyebilling.com.' });
+        setSyncNotice({
+          type: 'success',
+          message: res.data?.message || 'EasyEBilling connection verified! Credentials valid & active.',
+        });
       } else {
         setBillingStatus('error');
         setSyncNotice({ type: 'error', message: res.data?.message || 'Failed to authenticate with EasyEBilling.' });
@@ -278,6 +284,100 @@ export default function CustomerUpdateReportView({ refreshTrigger, onNavigateToE
       setSyncNotice({ type: 'error', message: err.response?.data?.message || err.message || 'Sync all failed.' });
     } finally {
       setBulkSyncing(false);
+    }
+  };
+
+  // Delete single audit log
+  const handleDeleteSingle = async (item) => {
+    const custLabel = item.customer_id || `ID #${item.customer_record_id}`;
+    if (!window.confirm(`Are you sure you want to delete this audit log for ${custLabel} (Field: ${item.field_name})? This action cannot be undone.`)) {
+      return;
+    }
+
+    setDeletingId(item.id);
+    setSyncNotice(null);
+
+    try {
+      const res = await api.delete(`/excel/customer-update-report/${item.id}`);
+      setSyncNotice({
+        type: 'success',
+        message: res.data?.message || `Audit log for ${custLabel} deleted successfully.`
+      });
+      setSelectedIds(prev => prev.filter(id => id !== item.id));
+      fetchReport();
+    } catch (err) {
+      setSyncNotice({
+        type: 'error',
+        message: err.response?.data?.message || err.message || 'Failed to delete audit log.'
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // Bulk delete selected logs
+  const handleDeleteSelected = async () => {
+    if (selectedIds.length === 0) return;
+    if (!window.confirm(`Are you sure you want to delete ${selectedIds.length} selected update audit logs? This action cannot be undone.`)) {
+      return;
+    }
+
+    setBulkDeleting(true);
+    setSyncNotice(null);
+
+    try {
+      const res = await api.post('/excel/customer-update-report/delete-bulk', {
+        ids: selectedIds
+      });
+
+      setSyncNotice({
+        type: 'success',
+        message: res.data?.message || `Successfully deleted ${selectedIds.length} audit logs.`
+      });
+      setSelectedIds([]);
+      fetchReport();
+    } catch (err) {
+      setSyncNotice({
+        type: 'error',
+        message: err.response?.data?.message || err.message || 'Failed to delete selected audit logs.'
+      });
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  // Clear all logs matching current filter
+  const handleClearLogs = async () => {
+    const monthLabel = selectedMonth === 'all' ? 'ALL months' : selectedMonth;
+    const fieldLabel = selectedField === 'all' ? 'all fields' : selectedField;
+    if (!window.confirm(`⚠️ WARNING: Are you sure you want to delete ALL update audit logs for ${monthLabel} (${fieldLabel})? This will permanently delete up to ${totalCount} records and cannot be undone.`)) {
+      return;
+    }
+
+    setBulkDeleting(true);
+    setSyncNotice(null);
+
+    try {
+      const res = await api.post('/excel/customer-update-report/clear', {
+        month: selectedMonth,
+        filter_by: filterBy,
+        field: selectedField,
+        clear_all: selectedMonth === 'all' && selectedField === 'all'
+      });
+
+      setSyncNotice({
+        type: 'success',
+        message: res.data?.message || 'Update audit records cleared successfully.'
+      });
+      setSelectedIds([]);
+      fetchReport();
+    } catch (err) {
+      setSyncNotice({
+        type: 'error',
+        message: err.response?.data?.message || err.message || 'Failed to clear audit logs.'
+      });
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
@@ -575,14 +675,26 @@ export default function CustomerUpdateReportView({ refreshTrigger, onNavigateToE
 
           {/* Sync Selected Rows Button */}
           {selectedIds.length > 0 && (
-            <button
-              onClick={handleSyncSelected}
-              disabled={bulkSyncing}
-              className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-90 disabled:opacity-40 text-slate-950 text-xs font-black shadow-lg shadow-amber-500/20 transition cursor-pointer animate-pulse"
-            >
-              <Zap className={`w-4 h-4 ${bulkSyncing ? 'animate-spin' : ''}`} />
-              <span>{bulkSyncing ? 'Syncing...' : `Sync Selected (${selectedIds.length}) to EasyEBilling`}</span>
-            </button>
+            <>
+              <button
+                onClick={handleSyncSelected}
+                disabled={bulkSyncing || bulkDeleting}
+                className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:opacity-90 disabled:opacity-40 text-slate-950 text-xs font-black shadow-lg shadow-amber-500/20 transition cursor-pointer animate-pulse"
+              >
+                <Zap className={`w-4 h-4 ${bulkSyncing ? 'animate-spin' : ''}`} />
+                <span>{bulkSyncing ? 'Syncing...' : `Sync Selected (${selectedIds.length})`}</span>
+              </button>
+
+              <button
+                onClick={handleDeleteSelected}
+                disabled={bulkDeleting || bulkSyncing}
+                className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 text-xs font-bold transition cursor-pointer disabled:opacity-40"
+                title="Delete selected audit log records"
+              >
+                <Trash2 className={`w-3.5 h-3.5 ${bulkDeleting ? 'animate-spin' : ''}`} />
+                <span>{bulkDeleting ? 'Deleting...' : `Delete (${selectedIds.length})`}</span>
+              </button>
+            </>
           )}
 
           {/* Sync All Pending Button */}
@@ -611,6 +723,19 @@ export default function CustomerUpdateReportView({ refreshTrigger, onNavigateToE
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-amber-400' : ''}`} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
+
+          {/* Clear Logs Button */}
+          {totalCount > 0 && (
+            <button
+              onClick={handleClearLogs}
+              disabled={bulkDeleting || loading}
+              className="flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 text-xs font-bold border border-slate-700 hover:border-rose-500/40 transition cursor-pointer disabled:opacity-40"
+              title="Delete all update audit logs matching current filter"
+            >
+              <Trash2 className={`w-3.5 h-3.5 ${bulkDeleting ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Clear Logs</span>
+            </button>
+          )}
 
           {/* Export to Excel Button with Dropdown */}
           <div className="relative" ref={exportMenuRef}>
@@ -673,6 +798,20 @@ export default function CustomerUpdateReportView({ refreshTrigger, onNavigateToE
                   >
                     <Download className="w-3.5 h-3.5 text-purple-400" />
                     <span>Export via Server Engine</span>
+                  </button>
+                </div>
+
+                <div className="p-1">
+                  <button
+                    onClick={() => {
+                      setShowExportMenu(false);
+                      handleClearLogs();
+                    }}
+                    disabled={bulkDeleting || totalCount === 0}
+                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-rose-500/15 text-rose-400 hover:text-rose-300 flex items-center space-x-2 transition cursor-pointer disabled:opacity-40"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete All Filtered Logs ({totalCount})</span>
                   </button>
                 </div>
               </div>
@@ -1061,7 +1200,7 @@ export default function CustomerUpdateReportView({ refreshTrigger, onNavigateToE
                         <th className="py-3 px-3 text-center">EasyEBilling Sync</th>
                         <th className="py-3 px-3">Edited By</th>
                         <th className="py-3 px-3">Month</th>
-                        <th className="py-3 px-3 text-right no-print">Sync Action</th>
+                        <th className="py-3 px-3 text-right no-print">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/60 bg-slate-950/40">
@@ -1238,6 +1377,21 @@ export default function CustomerUpdateReportView({ refreshTrigger, onNavigateToE
                                   title="View Live EasyEBilling Cloud Profile & Ledger"
                                 >
                                   <ExternalLink className="w-3.5 h-3.5 text-blue-400" />
+                                </button>
+
+                                {/* Delete Single Audit Log Button */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSingle(item)}
+                                  disabled={deletingId === item.id || bulkDeleting}
+                                  className="p-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 transition cursor-pointer disabled:opacity-40"
+                                  title="Delete this update audit log"
+                                >
+                                  {deletingId === item.id ? (
+                                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-rose-400" />
+                                  ) : (
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  )}
                                 </button>
                               </div>
                             </td>
