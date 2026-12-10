@@ -23,7 +23,8 @@ import {
   Flame,
   UserCheck,
   Building,
-  DollarSign
+  DollarSign,
+  Mail
 } from 'lucide-react';
 
 export default function CollectorAchievementView({ refreshTrigger }) {
@@ -148,6 +149,7 @@ export default function CollectorAchievementView({ refreshTrigger }) {
       const q = searchTerm.toLowerCase();
       list = list.filter(item => 
         (item.collector_name || '').toLowerCase().includes(q) ||
+        (item.collector_email || '').toLowerCase().includes(q) ||
         (item.status_label || '').toLowerCase().includes(q)
       );
     }
@@ -445,7 +447,7 @@ export default function CollectorAchievementView({ refreshTrigger }) {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="কালেক্টরের নাম দিয়ে খুঁজুন..."
+            placeholder="কালেক্টরের নাম বা ইমেইল দিয়ে খুঁজুন..."
             className="w-full pl-10 pr-4 py-2 bg-slate-950/70 border border-slate-700/80 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition"
           />
         </div>
@@ -626,12 +628,23 @@ export default function CollectorAchievementView({ refreshTrigger }) {
                             <Users className="w-4 h-4" />
                           </div>
                           <div>
-                            <div className="font-semibold text-white group-hover:text-amber-300 transition flex items-center gap-1.5">
+                            <div className="font-semibold text-white group-hover:text-amber-300 transition flex items-center flex-wrap gap-1.5">
                               <span>{item.collector_name}</span>
                               {isTopOne && (
                                 <Trophy className="w-3.5 h-3.5 text-amber-400 inline" />
                               )}
+                              {item.is_unmapped_email && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                  Unmapped Email
+                                </span>
+                              )}
                             </div>
+                            {item.collector_email && !item.is_unmapped_email && (
+                              <div className="text-[11px] text-emerald-400/90 flex items-center gap-1 mt-0.5">
+                                <Mail className="w-3 h-3" />
+                                <span>{item.collector_email}</span>
+                              </div>
+                            )}
                             <div className="text-[11px] text-slate-400">
                               {item.assigned_target > 0 ? (
                                 <span>বিল: {formatTk(item.target_actual_bill)} + বকেয়া ৫০%: {formatTk(item.target_dues_component)}</span>
@@ -649,8 +662,20 @@ export default function CollectorAchievementView({ refreshTrigger }) {
                       </td>
 
                       {/* Collected */}
-                      <td className="py-3.5 px-4 text-right font-bold text-emerald-400">
-                        {formatTk(item.total_collected)}
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="font-bold text-emerald-400">
+                          {formatTk(item.total_collected)}
+                        </div>
+                        {(item.other_collected || 0) > 0 && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Cash: {formatTk(item.cash_collected)} • Other: {formatTk(item.other_collected)}
+                          </div>
+                        )}
+                        {(item.area_routed_count || 0) > 0 && (
+                          <div className="text-[10px] text-indigo-300/90 mt-0.5">
+                            Area অনুযায়ী: {formatTk(item.area_routed_amount)} ({item.area_routed_count} টি)
+                          </div>
+                        )}
                       </td>
 
                       {/* Achievement Progress Bar & % */}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import api from '../services/api';
 import ConfirmModal from './ConfirmModal';
+import EasyEBillingCollectionReport from './EasyEBillingCollectionReport';
 import {
   Receipt,
   Download,
@@ -23,10 +24,14 @@ import {
   CreditCard,
   Building2,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  CloudDownload
 } from 'lucide-react';
 
 export default function CustomerCollectionView({ refreshTrigger }) {
+  // Top-level mode: 'easyebilling' (Live EasyEBilling Summary & Details) | 'excel' (Excel Upload & Logs)
+  const [activeCollectionTab, setActiveCollectionTab] = useState('easyebilling');
+
   // State for List & Filtering
   const [loading, setLoading] = useState(true);
   const [collections, setCollections] = useState([]);
@@ -358,42 +363,75 @@ export default function CustomerCollectionView({ refreshTrigger }) {
             </div>
           </div>
 
-          {/* Right Action Buttons: Download Demo File & Upload Collection */}
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Download Demo Excel Template Button */}
-            <button
-              onClick={handleDownloadDemoTemplate}
-              disabled={downloadingDemo}
-              title="Download standardized demo Excel file with sample data and column instructions"
-              className="py-2.5 px-4 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 hover:border-emerald-400 rounded-xl text-xs font-bold transition-all shadow-lg shadow-emerald-950 flex items-center space-x-2 cursor-pointer disabled:opacity-50"
-            >
-              {downloadingDemo ? (
-                <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
-              ) : (
-                <FileDown className="w-4 h-4 text-emerald-400" />
-              )}
-              <span>{downloadingDemo ? 'Generating...' : 'Download Demo Excel File'}</span>
-            </button>
+          {/* Right Action Buttons: Download Demo File & Upload Collection (Excel Tab) */}
+          {activeCollectionTab === 'excel' && (
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Download Demo Excel Template Button */}
+              <button
+                onClick={handleDownloadDemoTemplate}
+                disabled={downloadingDemo}
+                title="Download standardized demo Excel file with sample data and column instructions"
+                className="py-2.5 px-4 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 hover:border-emerald-400 rounded-xl text-xs font-bold transition-all shadow-lg shadow-emerald-950 flex items-center space-x-2 cursor-pointer disabled:opacity-50"
+              >
+                {downloadingDemo ? (
+                  <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
+                ) : (
+                  <FileDown className="w-4 h-4 text-emerald-400" />
+                )}
+                <span>{downloadingDemo ? 'Generating...' : 'Download Demo Excel File'}</span>
+              </button>
 
-            {/* Upload Collection Excel Button */}
-            <button
-              onClick={() => {
-                setShowUploadModal(!showUploadModal);
-                setUploadResult(null);
-                setUploadError(null);
-              }}
-              className="py-2.5 px-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black rounded-xl shadow-lg shadow-emerald-500/20 transition-all flex items-center space-x-2 cursor-pointer hover:scale-[1.02]"
-            >
-              <UploadCloud className="w-4 h-4 text-slate-950" />
-              <span>{showUploadModal ? 'Close Upload Box' : 'Upload Collection Excel'}</span>
-            </button>
-          </div>
+              {/* Upload Collection Excel Button */}
+              <button
+                onClick={() => {
+                  setShowUploadModal(!showUploadModal);
+                  setUploadResult(null);
+                  setUploadError(null);
+                }}
+                className="py-2.5 px-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 text-xs font-black rounded-xl shadow-lg shadow-emerald-500/20 transition-all flex items-center space-x-2 cursor-pointer hover:scale-[1.02]"
+              >
+                <UploadCloud className="w-4 h-4 text-slate-950" />
+                <span>{showUploadModal ? 'Close Upload Box' : 'Upload Collection Excel'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* ========================================================= */}
+        {/* SOURCE MODE TABS */}
+        {/* ========================================================= */}
+        <div className="mt-5 pt-4 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveCollectionTab('easyebilling')}
+            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center space-x-2 cursor-pointer border ${
+              activeCollectionTab !== 'excel'
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 border-emerald-400 shadow-lg shadow-emerald-500/20'
+                : 'bg-slate-900/90 text-slate-300 border-slate-700 hover:border-emerald-500/40 hover:text-white'
+            }`}
+          >
+            <CloudDownload className="w-4 h-4" />
+            <span>EasyEBilling Collection Report</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveCollectionTab('excel')}
+            className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center space-x-2 cursor-pointer border ${
+              activeCollectionTab === 'excel'
+                ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 border-emerald-400 shadow-lg shadow-emerald-500/20'
+                : 'bg-slate-900/90 text-slate-300 border-slate-700 hover:border-emerald-500/40 hover:text-white'
+            }`}
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Excel Upload & Logs</span>
+          </button>
         </div>
 
         {/* ========================================================= */}
         {/* EXPANDABLE EXCEL UPLOAD PANEL */}
         {/* ========================================================= */}
-        {showUploadModal && (
+        {activeCollectionTab === 'excel' && showUploadModal && (
           <div className="mt-6 pt-6 border-t border-slate-800 animate-fade-in">
             <form onSubmit={handleUploadSubmit} className="space-y-4">
               <div className="flex items-center justify-between">
@@ -589,6 +627,17 @@ export default function CustomerCollectionView({ refreshTrigger }) {
         )}
       </div>
 
+      {/* ========================================================= */}
+      {/* EASYEBILLING LIVE COLLECTION REPORT (SUMMARY & DETAILS) */}
+      {/* ========================================================= */}
+      <div className={activeCollectionTab !== 'excel' ? 'block' : 'hidden'}>
+        <EasyEBillingCollectionReport />
+      </div>
+
+      {/* ========================================================= */}
+      {/* LEGACY EXCEL UPLOAD & MONTHLY LOGS SECTION */}
+      {/* ========================================================= */}
+      <div className={activeCollectionTab === 'excel' ? 'space-y-6' : 'hidden'}>
       {/* ========================================================= */}
       {/* 2. KPI METRICS CARDS */}
       {/* ========================================================= */}
@@ -967,6 +1016,7 @@ export default function CustomerCollectionView({ refreshTrigger }) {
             </div>
           </div>
         )}
+      </div>
       </div>
 
       {/* Confirmation Modal */}

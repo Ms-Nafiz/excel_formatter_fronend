@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import ConfirmModal from './ConfirmModal';
 import { useAuth } from '../context/AuthContext';
-import { UserCheck, Plus, Edit2, Trash2, Search, Check, X, RefreshCw, AlertCircle, Phone, MapPin } from 'lucide-react';
+import { UserCheck, Plus, Edit2, Trash2, Search, Check, X, RefreshCw, AlertCircle, Phone, MapPin, Mail, Wallet } from 'lucide-react';
 
 export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshTrigger, onDataChange }) {
   const auth = useAuth();
@@ -11,6 +11,7 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
 
   const [collectors, setCollectors] = useState([]);
   const [allAreas, setAllAreas] = useState([]);
+  const [monthLabel, setMonthLabel] = useState('');
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -19,6 +20,7 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
   const [editingCollectorId, setEditingCollectorId] = useState(null);
 
   const [formName, setFormName] = useState('');
+  const [formEmail, setFormEmail] = useState('');
   const [formPhone, setFormPhone] = useState('');
   const [selectedAreaIds, setSelectedAreaIds] = useState([]);
 
@@ -38,6 +40,7 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
         api.get('/locations/areas'),
       ]);
       setCollectors(colRes.data.collectors || []);
+      setMonthLabel(colRes.data.month_label || 'This Month');
       setAllAreas(areaRes.data.areas || []);
     } catch (err) {
       console.error('Failed to fetch collectors:', err);
@@ -53,6 +56,7 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
   const handleOpenAdd = () => {
     setEditingCollectorId(null);
     setFormName('');
+    setFormEmail('');
     setFormPhone('');
     setSelectedAreaIds([]);
     setIsFormOpen(true);
@@ -62,6 +66,7 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
   const handleOpenEdit = (collector) => {
     setEditingCollectorId(collector.id);
     setFormName(collector.name);
+    setFormEmail(collector.email || '');
     setFormPhone(collector.phone || '');
     setSelectedAreaIds(collector.areas ? collector.areas.map((a) => a.id) : []);
     setIsFormOpen(true);
@@ -85,6 +90,7 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
 
     const payload = {
       name: formName.trim(),
+      email: formEmail.trim() || null,
       phone: formPhone.trim() || null,
       area_ids: selectedAreaIds,
     };
@@ -192,16 +198,29 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
           </div>
 
           <form onSubmit={handleSave} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-300 mb-1">Collector Name *</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Mr.Al-Amin"
+                  placeholder="e.g. Mr.Shimul Mahmud"
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   className="w-full bg-slate-950 text-white rounded-xl px-3.5 py-2 border border-slate-800 focus:border-indigo-500 focus:outline-none text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  EasyEBilling Email (For Collection Tracking)
+                </label>
+                <input
+                  type="email"
+                  placeholder="e.g. shemul@ccl.com"
+                  value={formEmail}
+                  onChange={(e) => setFormEmail(e.target.value)}
+                  className="w-full bg-slate-950 text-white rounded-xl px-3.5 py-2 border border-slate-800 focus:border-emerald-500 focus:outline-none text-xs"
                 />
               </div>
 
@@ -274,7 +293,7 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
         <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
         <input
           type="text"
-          placeholder="Search collectors by name or phone..."
+          placeholder="Search collectors by name, email or phone..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full bg-slate-900 text-white rounded-xl pl-10 pr-4 py-2.5 border border-slate-800 focus:border-indigo-500 focus:outline-none text-xs"
@@ -298,6 +317,8 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
             <thead>
               <tr className="border-b border-slate-800 text-slate-400 uppercase font-semibold text-[11px]">
                 <th className="py-3 px-4">Collector Name</th>
+                <th className="py-3 px-4">Email (Tracking ID)</th>
+                <th className="py-3 px-4">Tracked Collection</th>
                 <th className="py-3 px-4">Phone</th>
                 <th className="py-3 px-4">Assigned Areas</th>
                 <th className="py-3 px-4">Status</th>
@@ -314,6 +335,53 @@ export default function CollectorManager({ isAuthenticated, onOpenAuth, refreshT
                       </div>
                       <span>{c.name}</span>
                     </div>
+                  </td>
+
+                  <td className="py-3.5 px-4 text-slate-200">
+                    {c.email ? (
+                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 font-semibold text-[11px]">
+                        <Mail className="w-3 h-3 text-emerald-400" />
+                        <span>{c.email}</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(c)}
+                        className="text-slate-500 hover:text-emerald-400 italic text-[11px] underline cursor-pointer"
+                      >
+                        + Add email
+                      </button>
+                    )}
+                  </td>
+
+                  <td className="py-3.5 px-4">
+                    {c.email || (Number(c.month_collection) || 0) > 0 || (Number(c.today_collection) || 0) > 0 ? (
+                      <div className="space-y-0.5 text-[11px]">
+                        <div className="flex items-center space-x-1.5">
+                          <Wallet className="w-3 h-3 text-emerald-400" />
+                          <span className="text-slate-400">Today:</span>
+                          <span className="font-mono font-black text-emerald-300">
+                            {(Number(c.today_collection) || 0).toLocaleString('en-US', {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </span>
+                          <span className="text-slate-500">({c.today_receipts || 0})</span>
+                        </div>
+                        <div className="text-slate-400 pl-4.5">
+                          <span>{monthLabel || 'Month'}: </span>
+                          <span className="font-mono font-bold text-indigo-300">
+                            {(Number(c.month_collection) || 0).toLocaleString('en-US', {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </span>
+                          <span className="text-slate-500"> ({c.month_receipts || 0})</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-slate-600 text-[11px] italic">No collections yet</span>
+                    )}
                   </td>
 
                   <td className="py-3.5 px-4 text-slate-300">
