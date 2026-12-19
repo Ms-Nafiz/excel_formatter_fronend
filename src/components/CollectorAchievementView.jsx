@@ -226,7 +226,7 @@ export default function CollectorAchievementView({ refreshTrigger }) {
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-teal-500/15 text-teal-300 border border-teal-500/30">
             <TrendingUp className="w-3.5 h-3.5" />
-            {statusLabel || 'On Track (৭৯-৯৯%)'}
+            {statusLabel || 'On Track (৯৫-৯৯%)'}
           </span>
         );
       case 'In Progress':
@@ -460,8 +460,8 @@ export default function CollectorAchievementView({ refreshTrigger }) {
           {[
             { key: 'ALL', label: 'সকল' },
             { key: 'Achieved', label: 'অর্জিত (≥১০০%)' },
-            { key: 'On Track', label: 'সন্তোষজনক (৭০-৯৯%)' },
-            { key: 'In Progress', label: 'চলমান (৪০-৬৯%)' },
+            { key: 'On Track', label: 'সন্তোষজনক (৯৫-৯৯%)' },
+            { key: 'In Progress', label: 'চলমান (৪০-৯৪%)' },
             { key: 'Needs Attention', label: 'মনোযোগ প্রয়োজন (<৪০%)' },
           ].map((pill) => (
             <button
